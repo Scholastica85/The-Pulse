@@ -3,13 +3,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { followCreator, unfollowCreator } from "@/actions/follow";
 import type { Creator } from "@/lib/types";
+import { useState } from "react";
 
-interface Props {
-  creator: Creator;
-}
-
-export default function FollowButton({ creator }: Props) {
+export function useFollowCreator(creator: Creator) {
   const queryClient = useQueryClient();
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -42,28 +40,15 @@ export default function FollowButton({ creator }: Props) {
       return { previous };
     },
 
-    onError: (_err, _vars, context) => {
+    onError: (err, _vars, context) => {
       if (context?.previous) {
         queryClient.setQueryData(["creators"], context.previous);
       }
+      setErrorMsg(err instanceof Error ? err.message : "Action failed");
+      setTimeout(() => setErrorMsg(null), 3000);
     },
 
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["creators"] });
-    },
   });
 
-  return (
-    <button
-      onClick={() => mutation.mutate()}
-      disabled={mutation.isPending}
-      className={`text-sm font-medium px-4 py-1.5 rounded-lg transition-colors ${
-        creator.isFollowed
-          ? "border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
-          : "bg-black dark:bg-white text-white dark:text-black hover:opacity-80"
-      } disabled:opacity-50`}
-    >
-      {creator.isFollowed ? "Unfollow" : "Follow"}
-    </button>
-  );
+  return { mutation, errorMsg };
 }

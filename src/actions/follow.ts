@@ -1,11 +1,13 @@
 "use server";
 
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { rateLimiter } from "@/lib/rate-limiter";
 import { headers } from "next/headers";
-import { revalidatePath } from "next/cache";
 
 const FOLLOW_LIMIT = { maxRequests: 10, windowMs: 60_000 };
+
+const creatorIdSchema = z.string().min(1).max(100);
 
 function getIP(headersList: Headers): string {
   return (
@@ -15,7 +17,15 @@ function getIP(headersList: Headers): string {
   );
 }
 
+function validateCreatorId(creatorId: string): void {
+  const result = creatorIdSchema.safeParse(creatorId);
+  if (!result.success) {
+    throw new Error("Invalid creator ID.");
+  }
+}
+
 export async function followCreator(creatorId: string) {
+  validateCreatorId(creatorId);
   const ip = getIP(await headers());
   const { allowed, retryAfter } = rateLimiter(ip, FOLLOW_LIMIT);
   if (!allowed) {
@@ -40,10 +50,11 @@ export async function followCreator(creatorId: string) {
     throw new Error("Failed to follow creator.");
   }
 
-  revalidatePath("/dashboard");
 }
 
 export async function unfollowCreator(creatorId: string) {
+  validateCreatorId(creatorId);
+
   const ip = getIP(await headers());
   const { allowed, retryAfter } = rateLimiter(ip, FOLLOW_LIMIT);
   if (!allowed) {
@@ -66,6 +77,4 @@ export async function unfollowCreator(creatorId: string) {
   if (error) {
     throw new Error("Failed to unfollow creator.");
   }
-
-  revalidatePath("/dashboard");
 }

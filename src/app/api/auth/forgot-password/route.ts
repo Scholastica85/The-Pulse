@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { rateLimiter, extractIP } from "@/lib/rate-limiter";
+import { forgotPasswordSchema } from "@/lib/auth-schemas";
 
 const FORGOT_LIMIT = { maxRequests: 3, windowMs: 60_000 };
 
@@ -14,7 +15,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { email } = await req.json();
+  const body = await req.json();
+  const parsed = forgotPasswordSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0].message },
+      { status: 400 }
+    );
+  }
+
+  const { email } = parsed.data;
 
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {

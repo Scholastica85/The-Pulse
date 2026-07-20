@@ -1,3 +1,12 @@
+export interface Post {
+  id: string;
+  content: string;
+  likes: number;
+  views: number;
+  createdAt: string;
+  isLiked: boolean;
+}
+
 export interface Creator {
   id: string;
   name: string;
@@ -5,19 +14,9 @@ export interface Creator {
   follower_count: number;
   recent_post_count: number;
   isFollowed: boolean;
+  recentPost: Post;
+  fetchedAt?: string;
+  bio?: string;
 }
 
-export interface Profile {
-  id: string;
-  email: string;
-  display_name: string | null;
-  avatar_url: string | null;
-  created_at: string;
-}
 
-export interface Follow {
-  id: string;
-  user_id: string;
-  creator_id: string;
-  created_at: string;
-}
