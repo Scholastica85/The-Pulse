@@ -8,6 +8,11 @@ import { loginSchema, signupSchema } from "@/lib/auth-schemas";
 
 type FieldErrors = Partial<Record<string, string>>;
 
+function getSearchParam(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  return new URLSearchParams(window.location.search).get(key);
+}
+
 export default function AuthForm({ defaultMode }: { defaultMode: "signin" | "signup" }) {
   const router = useRouter();
   const supabase = createClient();
@@ -17,11 +22,11 @@ export default function AuthForm({ defaultMode }: { defaultMode: "signin" | "sig
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
-  const fromVerified =
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("verified") === "true";
+  const [submitted, setSubmitted] = useState(false);
 
-  const [verified, setVerified] = useState(fromVerified);
+  const fromVerified = !submitted && getSearchParam("verified") === "true";
+  const fromRecovery = !submitted && getSearchParam("recovery_verified") === "true";
+  const fromError = !submitted && getSearchParam("error") === "verification_failed";
 
   function validate(): boolean {
     const schema = defaultMode === "signin" ? loginSchema : signupSchema;
@@ -43,11 +48,12 @@ export default function AuthForm({ defaultMode }: { defaultMode: "signin" | "sig
     e.preventDefault();
     setMessage("");
     setError("");
-    setVerified(false);
+    setSubmitted(false);
 
     if (!validate()) return;
 
     setSubmitting(true);
+    setSubmitted(true);
 
     if (defaultMode === "signup") {
       const { error: signUpError } = await supabase.auth.signUp({
@@ -60,6 +66,7 @@ export default function AuthForm({ defaultMode }: { defaultMode: "signin" | "sig
 
       if (signUpError) {
         setError("Unable to create account. Please try again.");
+        setSubmitted(false);
       } else {
         setMessage("A verification email has been sent to your email.");
       }
@@ -72,13 +79,20 @@ export default function AuthForm({ defaultMode }: { defaultMode: "signin" | "sig
       });
 
       if (res.ok) {
-        router.push("/dashboard");
+        if (fromRecovery) {
+          router.push("/reset-password");
+        } else {
+          router.push("/dashboard");
+        }
       } else if (res.status === 429) {
         setError("Too many login attempts. Try again later.");
+        setSubmitted(false);
       } else if (res.status === 403) {
         setError("Please verify your email before signing in.");
+        setSubmitted(false);
       } else {
         setError("Invalid email or password.");
+        setSubmitted(false);
       }
       setSubmitting(false);
     }
@@ -171,7 +185,17 @@ export default function AuthForm({ defaultMode }: { defaultMode: "signin" | "sig
             )}
           </button>
 
-          {verified && (
+          {fromError && (
+            <p className="text-sm text-red-600 dark:text-red-400 text-center">
+              Verification failed. The link may be expired or invalid. Please sign up again.
+            </p>
+          )}
+          {fromRecovery && (
+            <p className="text-sm text-blue-600 dark:text-blue-400 text-center">
+              Password reset link verified. Sign in to create a new password.
+            </p>
+          )}
+          {fromVerified && (
             <p className="text-sm text-green-600 dark:text-green-400 text-center">
               Email verified! You can now sign in.
             </p>

@@ -6,31 +6,37 @@ export async function GET(req: NextRequest) {
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type") as "signup" | "recovery" | null;
-  let next = searchParams.get("next") ?? "/login";
-  if (!next.startsWith("/")) next = "/login";
+  const next = searchParams.get("next") ?? "/login";
 
   const supabase = await createClient();
 
-  const isRecovery = next === "/reset-password" || type === "recovery";
+  const isRecovery = type === "recovery" || next === "/reset-password";
 
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      if (isRecovery) {
-        return NextResponse.redirect(new URL(next, origin));
-      }
-      await supabase.auth.signOut();
-      return NextResponse.redirect(new URL("/login?verified=true", origin));
+    if (error) {
+      console.error("Auth callback: exchangeCodeForSession failed", error.message);
+      return NextResponse.redirect(new URL("/login?error=verification_failed", origin));
     }
-  } else if (tokenHash && type) {
-    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
-    if (!error) {
-      if (isRecovery) {
-        return NextResponse.redirect(new URL(next, origin));
-      }
-      return NextResponse.redirect(new URL("/login?verified=true", origin));
+    if (isRecovery) {
+      return NextResponse.redirect(new URL("/reset-password", origin));
     }
+    await supabase.auth.signOut();
+    return NextResponse.redirect(new URL("/auth/verified", origin));
   }
 
+  if (tokenHash && type) {
+    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+    if (error) {
+      console.error("Auth callback: verifyOtp failed", error.message);
+      return NextResponse.redirect(new URL("/login?error=verification_failed", origin));
+    }
+    if (type === "recovery") {
+      return NextResponse.redirect(new URL("/login?recovery_verified=true", origin));
+    }
+    return NextResponse.redirect(new URL("/auth/verified", origin));
+  }
+
+  console.error("Auth callback: no code or token_hash received", { code, tokenHash, type });
   return NextResponse.redirect(new URL("/login?error=verification_failed", origin));
 }
